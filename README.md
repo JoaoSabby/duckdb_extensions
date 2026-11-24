@@ -16,7 +16,9 @@ Os binários sem assinatura da NeueSQL são publicados em uma Release separada.
 
 Os exemplos abaixo formam uma seleção de aplicações bancárias. O inventário
 publicado nas Releases é a referência para a disponibilidade de todos os
-artefatos, inclusive os que ainda não têm exemplos neste guia.
+artefatos, inclusive os que ainda não têm exemplos neste guia. O
+[inventário de dependências por extensão](DEPENDENCIAS_EXTENSOES.md) registra o
+uso de Python nos projetos de origem e os testes de carga no CLI Linux.
 
 ## Instalação e sincronização
 
@@ -63,6 +65,7 @@ com as chaves públicas da versão do DuckDB. O exemplo usa o arquivo
 [`yaml`](v2.0.0/linux_amd64/yaml.duckdb_extension.gz) já disponível na árvore do
 projeto. Para outra extensão, use seu arquivo na Release de Core e Community.
 A extensão [`dq`](v2.0.0/linux_amd64/dq.duckdb_extension.gz) também está na árvore.
+A extração das chaves públicas usa apenas R base (`Rscript`).
 
 ```bash
 repositorio="$PWD/community_espelho"
@@ -76,28 +79,32 @@ mkdir -p "${repositorio}/.well-known" "${destino}" &&
   gzip -dk "${destino}/yaml.duckdb_extension.gz" &&
   curl -fL "${fonte}/src/main/extension/extension_helper.cpp" \
     -o "${repositorio}/extension_helper.cpp" &&
-  python3 - "${repositorio}" <<'PY_KEYS'
-import json
-import re
-import sys
-from pathlib import Path
+  Rscript --vanilla - "${repositorio}" <<'R_KEYS'
+# Restringe a extração à lista de chaves Community da versão selecionada.
+repositorio <- commandArgs(trailingOnly = TRUE)[1L]
+fonte <- readLines(file.path(repositorio, "extension_helper.cpp"), warn = FALSE)
+inicio <- grep("community_public_keys[] = {", fonte, fixed = TRUE)
+stopifnot(length(inicio) == 1L)
 
-repository = Path(sys.argv[1])
+bloco <- fonte[seq.int(inicio, length(fonte))]
+fim <- match(TRUE, grepl("};", bloco, fixed = TRUE))
+stopifnot(!is.na(fim))
+bloco <- bloco[seq_len(fim)]
 
-# Extract only the keys that DuckDB classifies as Community
-source = (repository / "extension_helper.cpp").read_text(encoding="utf-8")
-community = source.split("community_public_keys[] = {", 1)[1].split("};", 1)[0]
-keys = re.findall(
-    r"-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----",
-    community,
-    flags=re.S,
-)
-if not keys:
-    raise SystemExit("Nenhuma chave Community encontrada no código-fonte DuckDB")
+# Cada elemento JSON contém uma chave PEM completa, com as quebras de linha.
+inicios <- which(bloco == "-----BEGIN PUBLIC KEY-----")
+fins <- which(bloco == "-----END PUBLIC KEY-----")
+stopifnot(length(inicios) > 0L, length(inicios) == length(fins), all(inicios < fins))
+chaves <- character(length(inicios))
+for(i in seq_along(inicios)){
+  chaves[i] <- paste(bloco[inicios[i]:fins[i]], collapse = "\n")
+}
 
-key_document = repository / ".well-known" / "duckdb-extension-repo.json"
-key_document.write_text(json.dumps({"signature_keys": keys}), encoding="utf-8")
-PY_KEYS
+# As chaves PEM contêm apenas ASCII. encodeString escapa as quebras para JSON.
+destino <- file.path(repositorio, ".well-known", "duckdb-extension-repo.json")
+cat('{"signature_keys":[', paste(encodeString(chaves, quote = '"'), collapse = ","),
+    ']}\n', sep = "", file = destino)
+R_KEYS
 ```
 
 Transfira o diretório preparado para o ambiente de destino e ajuste o caminho

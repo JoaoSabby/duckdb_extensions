@@ -9,7 +9,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths: ['.github/workflows/sync_extensions.yml', '.github/scripts/sync_extensions.py']
+    paths: ['.github/workflows/sync_extensions.yml', '.github/scripts/sync_extensions.R']
   schedule:
     - cron: '0 3 * * 0'
 
@@ -31,15 +31,19 @@ jobs:
       COMMUNITY_EXTENSIONS: infera markdown mlpack nanoarrow pdf quackiso rapidfuzz read_lines semantic_layer semantic_profile semantic_views secret_vault sheetreader sitting_duck stats_duck stochastic units cardinal compression_fs cronjob dash databricks duck_lineage finetype fuzzycomplete yaml dq oracle parser_tools tarfs zipfs cache_httpfs hostfs
       QUERY_FARM_EXTENSIONS: json_schema
       NEUESQL_EXTENSIONS: talib
-      CATALOG_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install R for synchronization
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends r-base-core r-cran-glue jq
 
       - name: Discover, validate and optionally publish extension binaries
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISH: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish) }}
-        run: python3 .github/scripts/sync_extensions.py
+        run: Rscript --vanilla .github/scripts/sync_extensions.R
 
       - name: Update existing raw URLs for yaml and dq
         if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && (github.event_name == 'schedule' || github.event_name == 'push' || inputs.publish)

@@ -43,23 +43,15 @@ cmake -S "$workDir/duckdb" -B "$workDir/build" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.10 \
   -DDUCKDB_EXTENSION_CONFIGS="$workDir/extensions.cmake" -DDUCKDB_EXPLICIT_VERSION=v2.0.0 \
   -Dnlohmann_json_DIR="$workDir/nlohmann-install/share/cmake/nlohmann_json" \
-  -DEXTENSION_STATIC_BUILD=ON -DBUILD_SHELL=OFF -DBUILD_UNITTESTS=OFF
+  -DCMAKE_DISABLE_FIND_PACKAGE_Python3=ON -DEXTENSION_STATIC_BUILD=ON -DBUILD_SHELL=OFF -DBUILD_UNITTESTS=OFF
 cmake --build "$workDir/build" --parallel 4 --target "${targets[@]}"
 
 # Assina o conteúdo e substitui apenas os 256 bytes reservados para a assinatura.
 (umask 077; openssl genrsa -out "$workDir/private.pem" 2048)
 openssl rsa -in "$workDir/private.pem" -pubout -out "$repoDir/public.pem"
-python3 - "$repoDir" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-repo = Path(sys.argv[1])
-key = (repo / 'public.pem').read_text()
-(repo / '.well-known/duckdb-extension-repo.json').write_text(
-    json.dumps({'signature_keys': [key]}, indent=2) + '\n'
-)
-PY
+# O manifesto guarda a chave pública PEM com suas quebras de linha.
+jq -n --rawfile chave "$repoDir/public.pem" '{signature_keys: [$chave]}' \
+  > "$repoDir/.well-known/duckdb-extension-repo.json"
 
 mkdir -p "$workDir/signed"
 while read -r name _; do

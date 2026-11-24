@@ -26,9 +26,16 @@ jobs:
       - name: Prepare build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libssl-dev libcurl4-openssl-dev
-          python3 -m pip install --user cmake==4.3.4
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y ninja-build libssl-dev libcurl4-openssl-dev jq
+
+          # Usa o binário oficial do Kitware, fixado por versão e SHA-256.
+          cd "$RUNNER_TEMP"
+          archive=cmake-4.3.4-linux-x86_64.tar.gz
+          curl -fsSL --retry 3 "https://github.com/Kitware/CMake/releases/download/v4.3.4/$archive" -o "$archive"
+          echo "ca6f08ccbd5e6b0a9068d33317d0d1aff7278d08cccaed4529b8fbead7942a68  $archive" | sha256sum -c -
+          tar -xzf "$archive"
+          echo "$RUNNER_TEMP/cmake-4.3.4-linux-x86_64/bin" >> "$GITHUB_PATH"
+
           rustup toolchain install nightly-2026-10-22 --profile minimal --no-self-update
 
       - name: Build, sign and test extensions
