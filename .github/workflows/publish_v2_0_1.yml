@@ -1,0 +1,81 @@
+name: Publish DuckDB v2.0.1 extensions
+
+on:
+  push:
+    branches: ['claude/project-thread-xz6l5h']
+    paths: ['.github/workflows/publish_v2_0_1.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: duckdb-v2-0-1-linux-amd64
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DUCKDB_VERSION: v2.0.1
+      PLATFORM: linux_amd64
+      TAG: extensions-v2.0.1-linux_amd64
+    steps:
+      - name: Download and check the binaries
+        run: |
+          set -euo pipefail
+          mkdir -p release && cd release
+          # SHA-256 dos binarios descompactados validados no ambiente de teste do gpc.ingestion
+          printf '%s\n' \
+            '090a3ff1467979074c6b4e8a889062b1c32446756a45da613b31c46ff38ef2b6  core_functions.duckdb_extension' \
+            'ff39d059fc45f5c3dc7a09527ee1c8379956c1e9c7628c959e2b04ae0e361c9b  encodings.duckdb_extension' \
+            'b66f800b84197768a9cc4d65c293d824c94f37f04b3d640c970d2e79aad8f7b0  httpfs.duckdb_extension' \
+            '8cbc52e96677837aa91d014e4a5dd8de216ca374a3ac41c88c044b800ee6adf3  icu.duckdb_extension' \
+            '536a1cdece782a88c7eba57c773997a13387fa38450e2b2d465c43b26f87781e  json.duckdb_extension' \
+            '3b6d81cbde2e5296ad389fed6a880fad5e331a3f6c6237a7c4c9fe5c91d91a5d  quack.duckdb_extension' \
+            '8d8e06d45c77d779740d93098ca1ad878e0a3442b21fe70a566b47155832d302  oracle.duckdb_extension' \
+            '594eea794002f0360a84cf9ab3683985e20ad2660c4c6bba9ca13ad785d81d48  oraduck.duckdb_extension' \
+            '7a1a0ff698e2d813e54d2e35712ee472455b1bbcff2186d6e526fd61c174ae50  yaml.duckdb_extension' \
+            > expected.sha256
+          # Core em extensions.duckdb.org; community em community-extensions.duckdb.org
+          for v_name in core_functions encodings httpfs icu json quack; do
+            curl -fsSL -o "${v_name}.duckdb_extension.gz" \
+              "http://extensions.duckdb.org/${DUCKDB_VERSION}/${PLATFORM}/${v_name}.duckdb_extension.gz"
+          done
+          for v_name in oracle oraduck yaml; do
+            curl -fsSL -o "${v_name}.duckdb_extension.gz" \
+              "https://community-extensions.duckdb.org/${DUCKDB_VERSION}/${PLATFORM}/${v_name}.duckdb_extension.gz"
+          done
+          gzip -dk *.duckdb_extension.gz
+          sha256sum -c expected.sha256
+          sha256sum *.duckdb_extension.gz > SHA256SUMS
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd release
+          printf '%s\n' \
+            'Extensoes do DuckDB v2.0.1 em linux_amd64, iguais as validadas no ambiente de teste do gpc.ingestion (pastas do R e do Quack). Assinatura original preservada.' \
+            '' \
+            '| Extensao | Versao | Origem |' \
+            '|---|---|---|' \
+            '| core_functions | v2.0.1 | core |' \
+            '| encodings | 2d1447a890 | core |' \
+            '| httpfs | f71cfdb4bf | core |' \
+            '| icu | v2.0.1 | core |' \
+            '| json | v2.0.1 | core |' \
+            '| quack | 3bc63c01f8 | core |' \
+            '| oracle | 0.3.4 | community |' \
+            '| oraduck | v0.5.0 | community |' \
+            '| yaml | v1.12.3 | community |' \
+            '' \
+            'Conferencia: `sha256sum -c SHA256SUMS` sobre os arquivos `.gz`.' \
+            > notes.md
+          gh release create "${TAG}" *.duckdb_extension.gz SHA256SUMS \
+            --target "${GITHUB_SHA}" --latest=false \
+            --title 'DuckDB v2.0.1 extensions (linux_amd64)' \
+            --notes-file notes.md
