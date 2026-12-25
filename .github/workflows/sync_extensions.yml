@@ -25,10 +25,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      DUCKDB_VERSION: v2.0.0
+      DUCKDB_VERSION: v2.0.1
       PLATFORM: linux_amd64
       CORE_EXTENSIONS: encodings httpfs iceberg ui excel fts autocomplete quack
-      COMMUNITY_EXTENSIONS: infera markdown mlpack nanoarrow pdf quackiso rapidfuzz read_lines semantic_layer semantic_profile semantic_views secret_vault sheetreader sitting_duck stats_duck stochastic units cardinal compression_fs cronjob dash databricks duck_lineage finetype fuzzycomplete yaml dq oracle parser_tools tarfs zipfs cache_httpfs hostfs
+      COMMUNITY_EXTENSIONS: cache_prewarm query_condition_cache oracle_scanner infera markdown mlpack nanoarrow pdf quackiso rapidfuzz read_lines semantic_layer semantic_profile semantic_views secret_vault sheetreader sitting_duck stats_duck stochastic units cardinal compression_fs cronjob dash databricks duck_lineage finetype fuzzycomplete yaml dq oracle parser_tools tarfs zipfs cache_httpfs hostfs
       QUERY_FARM_EXTENSIONS: json_schema
       NEUESQL_EXTENSIONS: talib
       CATALOG_TOKEN: ${{ github.token }}
